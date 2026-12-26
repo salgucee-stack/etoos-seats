@@ -1,0 +1,971 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#008B8B" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="이투스247 좌석" />
+  <link id="pwaManifestLink" rel="manifest" />
+  <title>이투스247 위례 좌석관리 시스템</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Noto Sans KR & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans KR"', '"Inter"', 'sans-serif'],
+          },
+          colors: {
+            etoos: {
+              teal: '#009688',
+              dark: '#00796B',
+              green: '#22C55E',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #F8FAFC;
+      color: #1E293B;
+      -webkit-tap-highlight-color: transparent;
+      font-family: "Noto Sans KR", "Inter", system-ui, -apple-system, sans-serif;
+    }
+
+    @keyframes seatHighlightPulse {
+      0%, 100% {
+        box-shadow: 0 0 0 3px #009688, 0 0 0 6px rgba(0, 150, 136, 0.28);
+        transform: scale(1.03);
+      }
+      50% {
+        box-shadow: 0 0 0 3px #22C55E, 0 0 0 8px rgba(34, 197, 94, 0.25);
+        transform: scale(1.05);
+      }
+    }
+
+    .seat-highlighted {
+      animation: seatHighlightPulse 1.2s ease-in-out infinite;
+      z-index: 20 !important;
+      position: relative;
+      border-color: #00796B !important;
+    }
+
+    .seat-btn {
+      transition: transform 0.1s ease, box-shadow 0.12s ease, background-color 0.12s ease, opacity 0.12s ease;
+    }
+    .seat-btn:active {
+      transform: scale(0.95);
+    }
+
+    .seat-dimmed {
+      opacity: 0.2;
+      filter: grayscale(0.6);
+    }
+
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #F1F5F9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #CBD5E1;
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body class="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col">
+
+  <!-- ===================== 상단 슬림 헤더 ===================== -->
+  <header class="bg-white border-b border-slate-200 shadow-sm shrink-0 z-30">
+    <div class="w-full max-w-[1680px] mx-auto px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2">
+
+      <!-- 좌측: 이투스247 위례 인라인 SVG 로고 + 타이틀 + 연동 상태 배지 -->
+      <div class="flex items-center gap-2.5 shrink-0">
+        <div class="flex items-center gap-1.5 select-none" aria-label="이투스247 위례 로고">
+          <svg class="h-7 w-auto" viewBox="0 0 210 52" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <text x="2" y="34" font-family="Inter, sans-serif" font-weight="800" font-size="28" fill="#00796B" letter-spacing="-0.5">ETOOS</text>
+            <g transform="translate(106, 4)">
+              <circle cx="22" cy="22" r="20" stroke="#009688" stroke-width="5" fill="#ffffff"/>
+              <path d="M22 2 A20 20 0 0 1 40 30" stroke="#22C55E" stroke-width="5" stroke-linecap="round" fill="none"/>
+              <text x="22" y="27" text-anchor="middle" font-family="Inter, sans-serif" font-weight="800" font-size="14" fill="#00796B">247</text>
+            </g>
+            <text x="156" y="34" font-family="Noto Sans KR, sans-serif" font-weight="800" font-size="22" fill="#00796B">위례</text>
+          </svg>
+        </div>
+        <div class="hidden sm:block h-5 w-px bg-slate-200"></div>
+        <span class="text-xs sm:text-sm font-extrabold text-slate-800 whitespace-nowrap">좌석관리 시스템</span>
+        <span id="syncBadge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200 whitespace-nowrap">
+          <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+          <span>연결 확인중</span>
+        </span>
+      </div>
+
+      <!-- 우측: 실시간 현황 + 검색창 + 미사용만 보기 -->
+      <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+        <div class="flex flex-wrap items-center gap-1 bg-slate-50 border border-slate-200 rounded-xl px-2 py-1 text-[11px] font-bold">
+          <span class="px-1.5 py-0.5 rounded-md bg-white border border-slate-200 text-slate-700 whitespace-nowrap">전체 <span id="statTotal" class="font-extrabold">96</span>석</span>
+          <span class="px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800 whitespace-nowrap">사용중 <span id="statOccupied" class="font-extrabold">0</span></span>
+          <span class="px-1.5 py-0.5 rounded-md bg-slate-200 text-slate-700 whitespace-nowrap">미사용 <span id="statEmpty" class="font-extrabold">96</span></span>
+          <span class="px-1.5 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 whitespace-nowrap">재학생 <span id="statJaesu" class="font-extrabold">0</span></span>
+          <span class="px-1.5 py-0.5 rounded-md bg-sky-50 border border-sky-200 text-sky-700 whitespace-nowrap">N수생 <span id="statNsu" class="font-extrabold">0</span></span>
+          <span class="px-1.5 py-0.5 rounded-md bg-etoos-teal text-white whitespace-nowrap">이용률 <span id="statRate" class="font-extrabold">0</span>%</span>
+        </div>
+
+        <div class="relative w-40 sm:w-48">
+          <div class="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-slate-400">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15z" />
+            </svg>
+          </div>
+          <input
+            id="searchInput"
+            type="text"
+            autocomplete="off"
+            placeholder="이름·번호 검색"
+            class="w-full pl-8 pr-6 py-1.5 text-xs rounded-lg border border-slate-300 bg-slate-50 focus:bg-white focus:border-etoos-teal focus:ring-2 focus:ring-teal-100 outline-none transition"
+          />
+          <button id="searchClearBtn" type="button" class="hidden absolute inset-y-0 right-0 pr-2 flex items-center text-slate-400 hover:text-slate-600" aria-label="검색어 지우기">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+          <div id="searchResults" class="hidden absolute right-0 sm:left-0 sm:right-auto w-64 mt-1.5 bg-white border border-slate-200 rounded-xl shadow-xl z-50 max-h-64 overflow-y-auto divide-y divide-slate-100"></div>
+        </div>
+
+        <button
+          id="emptyFilterBtn"
+          type="button"
+          class="px-2.5 py-1.5 rounded-lg text-xs font-bold border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 transition whitespace-nowrap"
+        >
+          미사용만 보기
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ===================== 메인 좌석 배치도 (PC 100vh 한 화면) ===================== -->
+  <main class="flex-1 min-h-0 w-full max-w-[1680px] mx-auto p-2 sm:p-3 flex flex-col">
+    <div class="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[38%_1fr] gap-2.5 items-stretch">
+
+      <!-- 좌측 열: 프리미엄 1인실 / 시그니처룸 M / 시그니처룸 W -->
+      <div class="flex flex-col gap-2.5 min-h-0">
+        <!-- 프리미엄 1인실 (10석) -->
+        <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-2.5 flex flex-col flex-[1.15] min-h-[210px] lg:min-h-0">
+          <div class="flex items-center justify-between mb-1.5 shrink-0">
+            <h2 class="text-xs font-extrabold text-slate-800">프리미엄 1인실</h2>
+            <span id="count-premium" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">0/10</span>
+          </div>
+          <div id="zone-premium" class="flex-1 min-h-0 flex flex-col gap-1.5 justify-center"></div>
+        </section>
+
+        <!-- 시그니처룸 M (10석) -->
+        <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-2.5 flex flex-col flex-1 min-h-[160px] lg:min-h-0">
+          <div class="flex items-center justify-between mb-1.5 shrink-0">
+            <h2 class="text-xs font-extrabold text-slate-800">시그니처룸 M</h2>
+            <span id="count-sig-m" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">0/10</span>
+          </div>
+          <div id="zone-sig-m" class="flex-1 min-h-0 grid grid-rows-3 gap-1.5"></div>
+        </section>
+
+        <!-- 시그니처룸 W (8석) -->
+        <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-2.5 flex flex-col flex-[0.85] min-h-[130px] lg:min-h-0">
+          <div class="flex items-center justify-between mb-1.5 shrink-0">
+            <h2 class="text-xs font-extrabold text-slate-800">시그니처룸 W</h2>
+            <span id="count-sig-w" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">0/8</span>
+          </div>
+          <div id="zone-sig-w" class="flex-1 min-h-0 grid grid-rows-2 gap-1.5"></div>
+        </section>
+      </div>
+
+      <!-- 우측 열: 스탠다드룸 M / 스탠다드룸 W -->
+      <div class="flex flex-col gap-2.5 min-h-0">
+        <!-- 스탠다드룸 M (35석) -->
+        <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-2.5 flex flex-col flex-1 min-h-[260px] lg:min-h-0">
+          <div class="flex items-center justify-between mb-1.5 shrink-0">
+            <h2 class="text-xs font-extrabold text-slate-800">스탠다드룸 M</h2>
+            <span id="count-std-m" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">0/35</span>
+          </div>
+          <div id="zone-std-m" class="flex-1 min-h-0 flex flex-col gap-2"></div>
+        </section>
+
+        <!-- 스탠다드룸 W (33석) -->
+        <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-2.5 flex flex-col flex-1 min-h-[260px] lg:min-h-0">
+          <div class="flex items-center justify-between mb-1.5 shrink-0">
+            <h2 class="text-xs font-extrabold text-slate-800">스탠다드룸 W</h2>
+            <span id="count-std-w" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">0/33</span>
+          </div>
+          <div id="zone-std-w" class="flex-1 min-h-0 flex flex-col gap-2"></div>
+        </section>
+      </div>
+
+    </div>
+  </main>
+
+  <!-- ===================== 좌석 등록/수정/삭제 모달 ===================== -->
+  <div id="seatModal" class="hidden fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-[2px] flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+      <!-- 모달 헤더 -->
+      <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <span id="modalSeatNumber" class="text-lg font-extrabold text-slate-900">01번</span>
+          <span id="modalZoneName" class="text-xs font-bold text-slate-500">프리미엄 1인실</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <span id="modalStatusBadge" class="px-3 py-1 rounded-lg text-xs font-extrabold bg-slate-200 text-slate-700">미사용</span>
+          <button id="modalCloseX" type="button" class="p-1 rounded-lg text-slate-400 hover:bg-slate-200 hover:text-slate-700 transition" aria-label="닫기">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- 모달 본문 -->
+      <div class="p-5 space-y-4">
+        <!-- 재학생 / N수생 선택 -->
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1.5">구분 선택</label>
+          <div class="grid grid-cols-2 gap-2">
+            <label class="cursor-pointer">
+              <input type="radio" name="studentType" value="재학생" class="peer sr-only" checked />
+              <div class="py-2 text-center rounded-xl border-2 border-slate-200 text-sm font-bold text-slate-600 peer-checked:border-emerald-500 peer-checked:bg-emerald-50 peer-checked:text-emerald-700 transition">
+                재학생
+              </div>
+            </label>
+            <label class="cursor-pointer">
+              <input type="radio" name="studentType" value="N수생" class="peer sr-only" />
+              <div class="py-2 text-center rounded-xl border-2 border-slate-200 text-sm font-bold text-slate-600 peer-checked:border-sky-500 peer-checked:bg-sky-50 peer-checked:text-sky-700 transition">
+                N수생
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <!-- 이름 입력칸 + 우측 [등록] / [삭제] 단일 버튼 -->
+        <div>
+          <label for="modalStudentName" class="block text-xs font-bold text-slate-600 mb-1.5">학생 이름</label>
+          <div class="flex items-center gap-2">
+            <input
+              id="modalStudentName"
+              type="text"
+              placeholder="학생 이름을 입력하세요"
+              class="flex-1 min-w-0 px-3.5 py-2.5 text-sm font-semibold rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:border-etoos-teal focus:ring-2 focus:ring-teal-100 outline-none transition"
+            />
+            <button
+              id="modalRightBtn"
+              type="button"
+              class="px-4 py-2.5 rounded-xl text-sm font-extrabold text-white bg-emerald-600 hover:bg-emerald-700 transition whitespace-nowrap shrink-0"
+            >
+              등록
+            </button>
+          </div>
+          <p id="duplicateNotice" class="hidden mt-1.5 text-xs font-bold text-amber-600"></p>
+        </div>
+
+        <!-- 메모 입력란 -->
+        <div>
+          <label for="modalMemo" class="block text-xs font-bold text-slate-600 mb-1.5">메모 <span class="font-normal text-slate-400">(선택)</span></label>
+          <textarea
+            id="modalMemo"
+            rows="2"
+            placeholder="예: 등원 시간, 상담 메모, 사물함 번호 등"
+            class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:border-etoos-teal focus:ring-2 focus:ring-teal-100 outline-none resize-none transition"
+          ></textarea>
+        </div>
+
+        <!-- 삭제 확인 박스 -->
+        <div id="deleteConfirmBox" class="hidden p-3.5 rounded-xl bg-rose-50 border border-rose-200">
+          <p class="text-xs font-bold text-rose-800 mb-2.5">이 좌석의 학생 정보를 삭제하시겠습니까?</p>
+          <div class="flex justify-end gap-2">
+            <button id="deleteCancelBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100">취소</button>
+            <button id="deleteConfirmBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-rose-600 text-white hover:bg-rose-700">삭제 확인</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 모달 푸터 -->
+      <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
+        <button id="modalSaveEditBtn" type="button" class="hidden px-4 py-2 rounded-xl text-sm font-extrabold text-white bg-etoos-teal hover:bg-etoos-dark transition">
+          수정 저장
+        </button>
+        <button id="modalCloseBtn" type="button" class="px-4 py-2 rounded-xl text-sm font-bold text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 transition">
+          닫기
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 토스트 메시지 -->
+  <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-white shadow-xl pointer-events-none transition"></div>
+
+  <!-- ===================== 스크립트 (안전한 즉시 렌더링 + Firebase 실시간 연동) ===================== -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // -------------------- 1. 원본 좌석 배치도 정의 (총 96석) --------------------
+    const LAYOUT_PREMIUM = [
+      [6, 1],
+      [7, 2],
+      [8, 3],
+      [9, 4],
+      [10, 5],
+    ];
+    const LAYOUT_SIG_M = [
+      [null, null, 27, 28],
+      [23, 24, 25, 26],
+      [19, 20, 21, 22],
+    ];
+    const LAYOUT_SIG_W = [
+      [15, 16, 17, 18],
+      [11, 12, 13, 14],
+    ];
+    const LAYOUT_STD_M_GROUPS = [
+      [[96, 95, 94, 93, 92, 91]],
+      [
+        [90, 89, 88, 87, 86, 85],
+        [null, 84, 83, 82, 81, 80],
+      ],
+      [
+        [79, 78, 77, 76, 75, 74],
+        [73, 72, 71, 70, 69, 68],
+      ],
+      [[67, 66, 65, 64, 63, 62]],
+    ];
+    const LAYOUT_STD_W_GROUPS = [
+      [[null, 61, 60, 59, 58, 57]],
+      [
+        [56, 55, 54, 53, 52, 51],
+        [50, 49, 48, 47, 46, 45],
+      ],
+      [
+        [44, 43, 42, 41, 40, 39],
+        [null, 38, 37, 36, 35, 34],
+      ],
+      [[null, 33, 32, 31, 30, 29]],
+    ];
+
+    function padSeat(num) {
+      return String(num).padStart(2, '0');
+    }
+
+    const SEAT_TO_ZONE = {};
+    for (let i = 1; i <= 10; i++) SEAT_TO_ZONE[padSeat(i)] = '프리미엄 1인실';
+    for (let i = 11; i <= 18; i++) SEAT_TO_ZONE[padSeat(i)] = '시그니처룸 W';
+    for (let i = 19; i <= 28; i++) SEAT_TO_ZONE[padSeat(i)] = '시그니처룸 M';
+    for (let i = 29; i <= 61; i++) SEAT_TO_ZONE[padSeat(i)] = '스탠다드룸 W';
+    for (let i = 62; i <= 96; i++) SEAT_TO_ZONE[padSeat(i)] = '스탠다드룸 M';
+
+    // -------------------- 2. 상태 변수 및 DOM 요소 --------------------
+    const LOCAL_STORAGE_KEY = 'etoos247_wirye_seats_v1';
+    let seatsState = {};
+    let activeSeatId = null;
+    let highlightedSeatId = null;
+    let onlyEmptyFilter = false;
+
+    let db = null;
+    let auth = null;
+    let currentUser = null;
+    let useCloudSync = false;
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'etoos247-wirye-seat-app';
+
+    const syncBadge = document.getElementById('syncBadge');
+    const statTotal = document.getElementById('statTotal');
+    const statOccupied = document.getElementById('statOccupied');
+    const statEmpty = document.getElementById('statEmpty');
+    const statJaesu = document.getElementById('statJaesu');
+    const statNsu = document.getElementById('statNsu');
+    const statRate = document.getElementById('statRate');
+
+    const searchInput = document.getElementById('searchInput');
+    const searchClearBtn = document.getElementById('searchClearBtn');
+    const searchResults = document.getElementById('searchResults');
+    const emptyFilterBtn = document.getElementById('emptyFilterBtn');
+
+    const seatModal = document.getElementById('seatModal');
+    const modalSeatNumber = document.getElementById('modalSeatNumber');
+    const modalZoneName = document.getElementById('modalZoneName');
+    const modalStatusBadge = document.getElementById('modalStatusBadge');
+    const modalStudentName = document.getElementById('modalStudentName');
+    const modalMemo = document.getElementById('modalMemo');
+    const modalRightBtn = document.getElementById('modalRightBtn');
+    const modalSaveEditBtn = document.getElementById('modalSaveEditBtn');
+    const duplicateNotice = document.getElementById('duplicateNotice');
+    const deleteConfirmBox = document.getElementById('deleteConfirmBox');
+    const deleteCancelBtn = document.getElementById('deleteCancelBtn');
+    const deleteConfirmBtn = document.getElementById('deleteConfirmBtn');
+    const modalCloseX = document.getElementById('modalCloseX');
+    const modalCloseBtn = document.getElementById('modalCloseBtn');
+    const toastEl = document.getElementById('toast');
+    let toastTimer = null;
+
+    // -------------------- 3. 유틸리티 및 로컬 캐시 --------------------
+    function setSyncBadge(mode, text) {
+      if (mode === 'cloud') {
+        syncBadge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap';
+        syncBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span><span>${text}</span>`;
+      } else {
+        syncBadge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200 whitespace-nowrap';
+        syncBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span><span>${text}</span>`;
+      }
+    }
+
+    function showToast(message, type = 'success') {
+      if (toastTimer) clearTimeout(toastTimer);
+      toastEl.textContent = message;
+      toastEl.className = 'fixed bottom-5 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-white shadow-xl pointer-events-none transition ' +
+        (type === 'error' ? 'bg-rose-600' : type === 'info' ? 'bg-slate-800' : 'bg-emerald-600');
+      toastEl.classList.remove('hidden');
+      toastTimer = setTimeout(() => {
+        toastEl.classList.add('hidden');
+      }, 2400);
+    }
+
+    function loadFromLocal() {
+      try {
+        const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') {
+            seatsState = parsed;
+          }
+        }
+      } catch (e) {
+        console.warn('로컬 데이터 불러오기 실패:', e);
+      }
+    }
+
+    function saveToLocal() {
+      try {
+        localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(seatsState));
+      } catch (e) {
+        console.warn('로컬 데이터 저장 실패:', e);
+      }
+    }
+
+    function getSeatData(seatId) {
+      const saved = seatsState[seatId];
+      if (saved && saved.status === 'occupied' && saved.studentName) {
+        return {
+          seatNumber: seatId,
+          zone: SEAT_TO_ZONE[seatId],
+          status: 'occupied',
+          studentName: saved.studentName,
+          studentType: saved.studentType === 'N수생' ? 'N수생' : '재학생',
+          memo: saved.memo || '',
+        };
+      }
+      return {
+        seatNumber: seatId,
+        zone: SEAT_TO_ZONE[seatId],
+        status: 'empty',
+        studentName: '',
+        studentType: '재학생',
+        memo: '',
+      };
+    }
+
+    // -------------------- 4. 좌석 버튼 및 배치도 렌더링 --------------------
+    function createSeatBtn(num) {
+      const id = padSeat(num);
+      const data = getSeatData(id);
+      const isOccupied = data.status === 'occupied';
+      const isNsu = data.studentType === 'N수생';
+      const hasMemo = Boolean(data.memo && data.memo.trim().length > 0);
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = 'seat-' + id;
+      btn.dataset.seat = id;
+      btn.title = isOccupied
+        ? `${id}번 ${data.studentName} (${data.studentType})${hasMemo ? ' · 메모: ' + data.memo : ''}`
+        : `${id}번 미사용`;
+
+      let cls = 'seat-btn w-full h-full min-h-[42px] rounded-lg border px-1 py-0.5 flex flex-col items-center justify-center leading-tight select-none overflow-hidden ';
+      if (isOccupied) {
+        cls += isNsu
+          ? 'bg-sky-50 border-sky-300 text-sky-900 hover:bg-sky-100 '
+          : 'bg-emerald-50 border-emerald-400 text-emerald-950 hover:bg-emerald-100 ';
+      } else {
+        cls += 'bg-slate-100 border-slate-200 text-slate-500 hover:bg-slate-200 ';
+      }
+
+      if (highlightedSeatId === id) cls += 'seat-highlighted ';
+      if (onlyEmptyFilter && isOccupied) cls += 'seat-dimmed ';
+      btn.className = cls;
+
+      const badgeHtml = isOccupied
+        ? (isNsu
+          ? '<span class="px-1 rounded text-[9px] font-extrabold bg-sky-200/80 text-sky-800">N수</span>'
+          : '<span class="px-1 rounded text-[9px] font-extrabold bg-emerald-200/80 text-emerald-800">재학</span>')
+        : '';
+
+      const memoDot = hasMemo
+        ? '<span class="inline-block w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" title="메모 있음"></span>'
+        : '';
+
+      btn.innerHTML = `
+        <div class="w-full flex items-center justify-between gap-0.5 px-0.5">
+          <span class="text-[10px] sm:text-[11px] font-extrabold ${isOccupied ? 'text-slate-700' : 'text-slate-400'}">${id}</span>
+          <div class="flex items-center gap-0.5">${memoDot}${badgeHtml}</div>
+        </div>
+        <div class="w-full truncate text-center text-[11px] sm:text-xs font-extrabold mt-0.5 ${isOccupied ? '' : 'text-slate-400 font-semibold'}">
+          ${isOccupied ? data.studentName : '미사용'}
+        </div>
+      `;
+
+      btn.addEventListener('click', () => openSeatModal(id));
+      return btn;
+    }
+
+    function renderAll() {
+      // 1. 프리미엄 1인실
+      const premEl = document.getElementById('zone-premium');
+      premEl.innerHTML = '';
+      LAYOUT_PREMIUM.forEach((r) => {
+        const row = document.createElement('div');
+        row.className = 'grid grid-cols-2 gap-2.5 flex-1 min-h-0 max-w-[260px] w-full mx-auto';
+        r.forEach((n) => row.appendChild(createSeatBtn(n)));
+        premEl.appendChild(row);
+      });
+
+      // 2. 시그니처룸 M
+      const sigMEl = document.getElementById('zone-sig-m');
+      sigMEl.innerHTML = '';
+      LAYOUT_SIG_M.forEach((r) => {
+        const row = document.createElement('div');
+        row.className = 'grid grid-cols-4 gap-1.5 h-full';
+        r.forEach((n) => row.appendChild(n === null ? document.createElement('div') : createSeatBtn(n)));
+        sigMEl.appendChild(row);
+      });
+
+      // 3. 시그니처룸 W
+      const sigWEl = document.getElementById('zone-sig-w');
+      sigWEl.innerHTML = '';
+      LAYOUT_SIG_W.forEach((r) => {
+        const row = document.createElement('div');
+        row.className = 'grid grid-cols-4 gap-1.5 h-full';
+        r.forEach((n) => row.appendChild(createSeatBtn(n)));
+        sigWEl.appendChild(row);
+      });
+
+      // 4. 스탠다드룸 M
+      const stdMEl = document.getElementById('zone-std-m');
+      stdMEl.innerHTML = '';
+      LAYOUT_STD_M_GROUPS.forEach((group) => {
+        const gDiv = document.createElement('div');
+        gDiv.className = 'flex flex-col gap-1 ' + (group.length === 2 ? 'flex-[2]' : 'flex-1') + ' min-h-0';
+        group.forEach((r) => {
+          const row = document.createElement('div');
+          row.className = 'grid grid-cols-6 gap-1 flex-1 min-h-0';
+          r.forEach((n) => row.appendChild(n === null ? document.createElement('div') : createSeatBtn(n)));
+          gDiv.appendChild(row);
+        });
+        stdMEl.appendChild(gDiv);
+      });
+
+      // 5. 스탠다드룸 W
+      const stdWEl = document.getElementById('zone-std-w');
+      stdWEl.innerHTML = '';
+      LAYOUT_STD_W_GROUPS.forEach((group) => {
+        const gDiv = document.createElement('div');
+        gDiv.className = 'flex flex-col gap-1 ' + (group.length === 2 ? 'flex-[2]' : 'flex-1') + ' min-h-0';
+        group.forEach((r) => {
+          const row = document.createElement('div');
+          row.className = 'grid grid-cols-6 gap-1 flex-1 min-h-0';
+          r.forEach((n) => row.appendChild(n === null ? document.createElement('div') : createSeatBtn(n)));
+          gDiv.appendChild(row);
+        });
+        stdWEl.appendChild(gDiv);
+      });
+
+      updateStats();
+    }
+
+    function updateStats() {
+      let occupied = 0, jaesu = 0, nsu = 0;
+      const zc = {
+        '프리미엄 1인실': { o: 0, t: 10 },
+        '시그니처룸 M': { o: 0, t: 10 },
+        '시그니처룸 W': { o: 0, t: 8 },
+        '스탠다드룸 M': { o: 0, t: 35 },
+        '스탠다드룸 W': { o: 0, t: 33 },
+      };
+
+      for (let i = 1; i <= 96; i++) {
+        const d = getSeatData(padSeat(i));
+        if (d.status === 'occupied') {
+          occupied++;
+          if (zc[d.zone]) zc[d.zone].o++;
+          if (d.studentType === 'N수생') nsu++;
+          else jaesu++;
+        }
+      }
+
+      statTotal.textContent = '96';
+      statOccupied.textContent = String(occupied);
+      statEmpty.textContent = String(96 - occupied);
+      statJaesu.textContent = String(jaesu);
+      statNsu.textContent = String(nsu);
+      statRate.textContent = String(Math.round((occupied / 96) * 100));
+
+      document.getElementById('count-premium').textContent = `${zc['프리미엄 1인실'].o}/${zc['프리미엄 1인실'].t}`;
+      document.getElementById('count-sig-m').textContent = `${zc['시그니처룸 M'].o}/${zc['시그니처룸 M'].t}`;
+      document.getElementById('count-sig-w').textContent = `${zc['시그니처룸 W'].o}/${zc['시그니처룸 W'].t}`;
+      document.getElementById('count-std-m').textContent = `${zc['스탠다드룸 M'].o}/${zc['스탠다드룸 M'].t}`;
+      document.getElementById('count-std-w').textContent = `${zc['스탠다드룸 W'].o}/${zc['스탠다드룸 W'].t}`;
+    }
+
+    // -------------------- 5. 검색 및 필터 --------------------
+    function renderSearchResults() {
+      const q = searchInput.value.trim().toLowerCase();
+      searchClearBtn.classList.toggle('hidden', !q);
+      if (!q) {
+        searchResults.classList.add('hidden');
+        searchResults.innerHTML = '';
+        return;
+      }
+
+      const matches = [];
+      for (let i = 1; i <= 96; i++) {
+        const id = padSeat(i);
+        const d = getSeatData(id);
+        const nameHit = d.studentName && d.studentName.toLowerCase().includes(q);
+        const numHit = id.includes(q) || String(i) === q;
+        if (nameHit || numHit) matches.push(d);
+      }
+
+      searchResults.classList.remove('hidden');
+      if (matches.length === 0) {
+        searchResults.innerHTML = '<div class="px-3 py-2.5 text-xs text-slate-500 text-center">검색 결과가 없습니다.</div>';
+        return;
+      }
+
+      searchResults.innerHTML = matches.map((m) => {
+        const badge = m.status === 'occupied'
+          ? (m.studentType === 'N수생'
+            ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-sky-100 text-sky-800">N수생</span>'
+            : '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">재학생</span>')
+          : '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-500">미사용</span>';
+        const title = m.studentName ? m.studentName : '<span class="text-slate-400 font-medium">미사용</span>';
+        return `
+          <button type="button" data-jump="${m.seatNumber}" class="w-full px-3 py-2 flex items-center justify-between hover:bg-emerald-50 text-left transition">
+            <div>
+              <div class="text-xs font-extrabold text-slate-800">${title}</div>
+              <div class="text-[10px] text-slate-500">${m.seatNumber}번 · ${m.zone}</div>
+            </div>
+            ${badge}
+          </button>
+        `;
+      }).join('');
+
+      searchResults.querySelectorAll('[data-jump]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const targetId = btn.getAttribute('data-jump');
+          highlightedSeatId = targetId;
+          onlyEmptyFilter = false;
+          emptyFilterBtn.className = 'px-2.5 py-1.5 rounded-lg text-xs font-bold border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 transition whitespace-nowrap';
+          renderAll();
+          searchResults.classList.add('hidden');
+          const el = document.getElementById('seat-' + targetId);
+          if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        });
+      });
+    }
+
+    // -------------------- 6. 모달 관리 (등록 / 수정 저장 / 삭제) --------------------
+    function refreshModalUI(seatId) {
+      const data = getSeatData(seatId);
+      const isOccupied = data.status === 'occupied';
+
+      modalSeatNumber.textContent = seatId + '번';
+      modalZoneName.textContent = data.zone;
+
+      if (isOccupied) {
+        modalStatusBadge.textContent = '사용중';
+        modalStatusBadge.className = 'px-3 py-1 rounded-lg text-xs font-extrabold bg-emerald-600 text-white';
+      } else {
+        modalStatusBadge.textContent = '미사용';
+        modalStatusBadge.className = 'px-3 py-1 rounded-lg text-xs font-extrabold bg-slate-200 text-slate-700';
+      }
+
+      document.querySelectorAll('input[name="studentType"]').forEach((r) => {
+        r.checked = (r.value === data.studentType);
+      });
+
+      modalStudentName.value = data.studentName || '';
+      modalMemo.value = data.memo || '';
+
+      if (isOccupied) {
+        modalRightBtn.textContent = '삭제';
+        modalRightBtn.className = 'px-4 py-2.5 rounded-xl text-sm font-extrabold text-white bg-rose-600 hover:bg-rose-700 transition whitespace-nowrap shrink-0';
+        modalSaveEditBtn.classList.remove('hidden');
+      } else {
+        modalRightBtn.textContent = '등록';
+        modalRightBtn.className = 'px-4 py-2.5 rounded-xl text-sm font-extrabold text-white bg-emerald-600 hover:bg-emerald-700 transition whitespace-nowrap shrink-0';
+        modalSaveEditBtn.classList.add('hidden');
+      }
+
+      duplicateNotice.classList.add('hidden');
+      deleteConfirmBox.classList.add('hidden');
+    }
+
+    function openSeatModal(seatId) {
+      activeSeatId = seatId;
+      highlightedSeatId = seatId;
+      renderAll();
+      refreshModalUI(seatId);
+      seatModal.classList.remove('hidden');
+      if (getSeatData(seatId).status === 'empty') {
+        setTimeout(() => modalStudentName.focus(), 40);
+      }
+    }
+
+    function closeSeatModal() {
+      seatModal.classList.add('hidden');
+      activeSeatId = null;
+      deleteConfirmBox.classList.add('hidden');
+      duplicateNotice.classList.add('hidden');
+    }
+
+    async function handleSave() {
+      if (!activeSeatId) return;
+      const isEdit = getSeatData(activeSeatId).status === 'occupied';
+      const name = modalStudentName.value.trim();
+      if (!name) {
+        showToast('학생 이름을 입력해 주세요.', 'error');
+        modalStudentName.focus();
+        return;
+      }
+      const studentType = document.querySelector('input[name="studentType"]:checked')?.value || '재학생';
+      const memo = modalMemo.value.trim();
+      const docData = {
+        seatNumber: activeSeatId,
+        zone: SEAT_TO_ZONE[activeSeatId],
+        status: 'occupied',
+        studentName: name,
+        studentType,
+        memo,
+        updatedAt: Date.now(),
+      };
+
+      seatsState[activeSeatId] = docData;
+      saveToLocal();
+      renderAll();
+      refreshModalUI(activeSeatId);
+
+      if (useCloudSync && currentUser && db) {
+        try {
+          await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'seats', activeSeatId), docData);
+          showToast(
+            isEdit
+              ? `${activeSeatId}번 '${name}' (${studentType}) 수정 및 실시간 연동 완료`
+              : `${activeSeatId}번 '${name}' (${studentType}) 등록 및 실시간 연동 완료`
+          );
+        } catch (err) {
+          console.error('클라우드 저장 오류:', err);
+          showToast('기기 저장 완료 (실시간 동기화 재시도 필요)', 'error');
+        }
+      } else {
+        showToast(
+          isEdit
+            ? `${activeSeatId}번 '${name}' (${studentType}) 수정 저장 완료`
+            : `${activeSeatId}번 '${name}' (${studentType}) 등록 완료`
+        );
+      }
+    }
+
+    // -------------------- 7. 이벤트 바인딩 --------------------
+    searchInput.addEventListener('input', renderSearchResults);
+    searchClearBtn.addEventListener('click', () => {
+      searchInput.value = '';
+      renderSearchResults();
+      searchInput.focus();
+    });
+    document.addEventListener('click', (e) => {
+      if (!searchInput.contains(e.target) && !searchResults.contains(e.target)) {
+        searchResults.classList.add('hidden');
+      }
+    });
+
+    emptyFilterBtn.addEventListener('click', () => {
+      onlyEmptyFilter = !onlyEmptyFilter;
+      emptyFilterBtn.className = onlyEmptyFilter
+        ? 'px-2.5 py-1.5 rounded-lg text-xs font-bold border border-slate-800 bg-slate-800 text-white transition whitespace-nowrap'
+        : 'px-2.5 py-1.5 rounded-lg text-xs font-bold border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 transition whitespace-nowrap';
+      renderAll();
+    });
+
+    modalStudentName.addEventListener('input', () => {
+      const name = modalStudentName.value.trim();
+      if (!name || !activeSeatId) {
+        duplicateNotice.classList.add('hidden');
+        return;
+      }
+      const dups = [];
+      Object.keys(seatsState).forEach((key) => {
+        const s = seatsState[key];
+        if (s && s.seatNumber !== activeSeatId && s.status === 'occupied' && s.studentName === name) {
+          dups.push(s.seatNumber + '번');
+        }
+      });
+      if (dups.length > 0) {
+        duplicateNotice.textContent = `안내: 이미 ${dups.join(', ')} 좌석에 동일 이름이 있습니다.`;
+        duplicateNotice.classList.remove('hidden');
+      } else {
+        duplicateNotice.classList.add('hidden');
+      }
+    });
+
+    modalStudentName.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && activeSeatId) {
+        e.preventDefault();
+        handleSave();
+      }
+    });
+
+    modalRightBtn.addEventListener('click', () => {
+      if (!activeSeatId) return;
+      if (getSeatData(activeSeatId).status === 'occupied') {
+        deleteConfirmBox.classList.remove('hidden');
+      } else {
+        handleSave();
+      }
+    });
+
+    modalSaveEditBtn.addEventListener('click', handleSave);
+    deleteCancelBtn.addEventListener('click', () => deleteConfirmBox.classList.add('hidden'));
+
+    deleteConfirmBtn.addEventListener('click', async () => {
+      if (!activeSeatId) return;
+      const seatId = activeSeatId;
+
+      delete seatsState[seatId];
+      saveToLocal();
+      renderAll();
+      refreshModalUI(seatId);
+
+      if (useCloudSync && currentUser && db) {
+        try {
+          await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'seats', seatId));
+          showToast(`${seatId}번 좌석 삭제 및 실시간 연동 완료`, 'info');
+        } catch (err) {
+          console.error('클라우드 삭제 오류:', err);
+          showToast('기기 삭제 완료 (실시간 동기화 오류)', 'error');
+        }
+      } else {
+        showToast(`${seatId}번 좌석을 비웠습니다.`, 'info');
+      }
+    });
+
+    modalCloseX.addEventListener('click', closeSeatModal);
+    modalCloseBtn.addEventListener('click', closeSeatModal);
+    seatModal.addEventListener('click', (e) => {
+      if (e.target === seatModal) closeSeatModal();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !seatModal.classList.contains('hidden')) {
+        closeSeatModal();
+      }
+    });
+
+    // -------------------- 8. 인라인 PWA Manifest --------------------
+    function setupInlineManifest() {
+      try {
+        const iconSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192"><rect width="192" height="192" rx="40" fill="#008B8B"/><text x="96" y="114" text-anchor="middle" font-family="sans-serif" font-weight="800" font-size="68" fill="#ffffff">247</text></svg>';
+        const iconUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(iconSvg);
+        const manifest = {
+          name: '이투스247 위례 좌석관리 시스템',
+          short_name: '이투스247 좌석',
+          start_url: '.',
+          display: 'standalone',
+          background_color: '#F8FAFC',
+          theme_color: '#008B8B',
+          icons: [{ src: iconUrl, sizes: '192x192', type: 'image/svg+xml', purpose: 'any maskable' }],
+        };
+        const blob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
+        const link = document.getElementById('pwaManifestLink');
+        if (link) link.href = URL.createObjectURL(blob);
+      } catch (err) {
+        // 로컬 환경 제한 무시
+      }
+    }
+
+    // -------------------- 9. 초기화 (즉시 렌더링 + Firebase 실시간 연동) --------------------
+    async function initApp() {
+      loadFromLocal();
+      setupInlineManifest();
+      renderAll();
+
+      if (typeof __firebase_config === 'undefined' || !__firebase_config) {
+        setSyncBadge('local', '로컬 저장중');
+        return;
+      }
+
+      try {
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        db = getFirestore(app);
+        auth = getAuth(app);
+
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          const cred = await signInWithCustomToken(auth, __initial_auth_token);
+          currentUser = cred.user;
+        } else {
+          const cred = await signInAnonymously(auth);
+          currentUser = cred.user;
+        }
+
+        if (!currentUser) {
+          setSyncBadge('local', '로컬 저장중');
+          return;
+        }
+
+        useCloudSync = true;
+        setSyncBadge('cloud', '실시간 연동중');
+
+        const seatsCol = collection(db, 'artifacts', appId, 'public', 'data', 'seats');
+        onSnapshot(
+          seatsCol,
+          (snap) => {
+            const next = {};
+            snap.forEach((ds) => {
+              const d = ds.data();
+              if (d && d.seatNumber) next[d.seatNumber] = d;
+            });
+            seatsState = next;
+            saveToLocal();
+            renderAll();
+            if (activeSeatId && !seatModal.classList.contains('hidden')) {
+              refreshModalUI(activeSeatId);
+            }
+          },
+          (err) => {
+            console.error('실시간 동기화 오류:', err);
+            useCloudSync = false;
+            setSyncBadge('local', '로컬 저장중');
+          }
+        );
+      } catch (err) {
+        console.error('Firebase 초기화 생략(로컬 폴백):', err);
+        useCloudSync = false;
+        setSyncBadge('local', '로컬 저장중');
+      }
+    }
+
+    initApp();
+  </script>
+</body>
+</html>
