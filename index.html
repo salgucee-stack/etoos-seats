@@ -313,6 +313,33 @@
   <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-white shadow-xl pointer-events-none transition"></div>
 
   <!-- ===================== 스크립트 (안전한 즉시 렌더링 + Firebase 실시간 연동) ===================== -->
+  <!-- ===================== Firebase 연동 오류 전체 화면 ===================== -->
+  <div id="firebaseErrorOverlay" class="hidden fixed inset-0 z-[100] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-lg rounded-2xl shadow-2xl border-2 border-rose-500 overflow-hidden">
+      <div class="px-5 py-4 bg-rose-600 text-white flex items-center gap-2.5">
+        <span class="inline-flex items-center justify-center w-7 h-7 rounded-full bg-white/20 font-extrabold text-sm">!</span>
+        <div>
+          <h2 class="text-base font-extrabold">Firebase 데이터베이스 연동 오류</h2>
+          <p class="text-xs text-rose-100">로컬 저장 모드는 비활성화되었습니다. 서버 연결을 복구해야 합니다.</p>
+        </div>
+      </div>
+      <div class="p-5 space-y-3">
+        <div class="text-xs font-bold text-slate-500">오류 상세</div>
+        <pre id="firebaseErrorDetail" class="p-3 rounded-xl bg-slate-900 text-rose-200 text-xs whitespace-pre-wrap break-all font-mono">연결 실패</pre>
+        <ul class="text-xs text-slate-600 space-y-1 list-disc pl-4">
+          <li>Firebase 콘솔에서 <strong>Authentication → 익명(Anonymous)</strong> 사용 설정 여부 확인</li>
+          <li><strong>Firestore Database → 규칙</strong>에서 경로 읽기/쓰기 허용 및 게시 여부 확인</li>
+          <li>네트워크/광고차단기에서 <code>firestore.googleapis.com</code> 차단 여부 확인</li>
+        </ul>
+      </div>
+      <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+        <button id="errorReloadBtn" type="button" class="px-4 py-2 rounded-xl text-sm font-extrabold text-white bg-rose-600 hover:bg-rose-700 transition">
+          캐시 무시 새로고침
+        </button>
+      </div>
+    </div>
+  </div>
+
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
@@ -415,13 +442,34 @@
     let toastTimer = null;
 
     // -------------------- 3. 유틸리티 및 로컬 캐시 --------------------
+    const firebaseErrorOverlay = document.getElementById('firebaseErrorOverlay');
+    const firebaseErrorDetail = document.getElementById('firebaseErrorDetail');
+    const errorReloadBtn = document.getElementById('errorReloadBtn');
+
+    function showFirebasePageError(stage, err) {
+      const code = err && err.code ? err.code : '';
+      const msg = err && err.message ? err.message : String(err || '알 수 없는 오류');
+      useCloudSync = false;
+      setSyncBadge('error', '연동 오류');
+      if (firebaseErrorDetail) {
+        firebaseErrorDetail.textContent = `[${stage}] ${code ? code + ' - ' : ''}${msg}`;
+      }
+      if (firebaseErrorOverlay) {
+        firebaseErrorOverlay.classList.remove('hidden');
+      }
+    }
+
+    if (errorReloadBtn) {
+      errorReloadBtn.addEventListener('click', () => forceReloadNoCache());
+    }
+
     function setSyncBadge(mode, text) {
       if (mode === 'cloud') {
         syncBadge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap';
         syncBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span><span>${text}</span>`;
       } else {
-        syncBadge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200 whitespace-nowrap';
-        syncBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span><span>${text}</span>`;
+        syncBadge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200 whitespace-nowrap';
+        syncBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span><span>${text}</span>`;
       }
     }
 
@@ -822,15 +870,7 @@
         return;
       }
 
-      seatsState[seatId] = docData;
-      saveToLocal();
-      renderAll();
-      refreshModalUI(seatId);
-      showToast(
-        isEdit
-          ? `${seatId}번 '${name}' (${studentType}) 수정 저장 완료`
-          : `${seatId}번 '${name}' (${studentType}) 등록 완료`
-      );
+      showFirebasePageError('저장 차단', new Error('Firebase가 연결되지 않아 저장할 수 없습니다.'));
     }
 
     // -------------------- 7. 이벤트 바인딩 --------------------
@@ -898,21 +938,17 @@
       if (!activeSeatId) return;
       const seatId = activeSeatId;
 
-      delete seatsState[seatId];
-      saveToLocal();
-      renderAll();
-      refreshModalUI(seatId);
+      if (!useCloudSync || !currentUser || !db) {
+        showFirebasePageError('삭제 차단', new Error('Firebase가 연결되지 않아 삭제할 수 없습니다.'));
+        return;
+      }
 
-      if (useCloudSync && currentUser && db) {
-        try {
-          await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'seats', seatId));
-          showToast(`${seatId}번 좌석 삭제 및 실시간 연동 완료`, 'info');
-        } catch (err) {
-          console.error('클라우드 삭제 오류:', err);
-          showToast('기기 삭제 완료 (실시간 동기화 오류)', 'error');
-        }
-      } else {
-        showToast(`${seatId}번 좌석을 비웠습니다.`, 'info');
+      try {
+        await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'seats', seatId));
+        showToast(`${seatId}번 좌석 삭제 및 실시간 연동 완료`, 'info');
+      } catch (err) {
+        console.error('클라우드 삭제 오류:', err);
+        showFirebasePageError('Firestore 삭제 실패', err);
       }
     });
 
@@ -951,7 +987,6 @@
 
     // -------------------- 9. 초기화 (즉시 렌더링 + Firebase 실시간 연동) --------------------
     async function initApp() {
-      loadFromLocal();
       setupInlineManifest();
       renderAll();
 
@@ -975,15 +1010,16 @@
         currentUser = cred.user;
 
         if (!currentUser) {
-          setSyncBadge('local', '로컬 저장중');
+          showFirebasePageError('익명 인증 실패', new Error('사용자 세션을 받지 못했습니다.'));
           return;
         }
+
+        const seatsCol = collection(db, 'artifacts', appId, 'public', 'data', 'seats');
+        await loadSeatsFromServer(seatsCol);
 
         useCloudSync = true;
         setSyncBadge('cloud', '실시간 연동중');
 
-        const seatsCol = collection(db, 'artifacts', appId, 'public', 'data', 'seats');
-        await loadSeatsFromServer(seatsCol);
         onSnapshot(
           seatsCol,
           (snap) => {
@@ -1001,14 +1037,12 @@
           },
           (err) => {
             console.error('실시간 동기화 오류:', err);
-            useCloudSync = false;
-            setSyncBadge('local', '로컬 저장중');
+            showFirebasePageError('실시간 구독 오류', err);
           }
         );
       } catch (err) {
-        console.error('Firebase 초기화 생략(로컬 폴백):', err);
-        useCloudSync = false;
-        setSyncBadge('local', '로컬 저장중');
+        console.error('Firebase 초기화 실패:', err);
+        showFirebasePageError('Firebase 초기화/조회 실패', err);
       }
     }
 
